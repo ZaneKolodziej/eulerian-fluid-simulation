@@ -20,24 +20,22 @@ void main() {
     // Boundary conditions
     if (pixelCoordinate.x >= texSize.x || pixelCoordinate.y >= texSize.y) return;
 
+    //L and B are the left and bottom faces for the cell, paired with divergence.comp's R and T.
     // Neighbor coordinates with clamping
     ivec2 L = ivec2(max(pixelCoordinate.x - 1, 0), pixelCoordinate.y);
-    ivec2 R = ivec2(min(pixelCoordinate.x + 1, texSize.x - 1), pixelCoordinate.y);
     ivec2 B = ivec2(pixelCoordinate.x, max(pixelCoordinate.y - 1, 0));
-    ivec2 T = ivec2(pixelCoordinate.x, min(pixelCoordinate.y + 1, texSize.y - 1));
 
     // Read neighboring pressures from Alpha channel
     float pL = imageLoad(inputGrid, L).a;
-    float pR = imageLoad(inputGrid, R).a;
     float pB = imageLoad(inputGrid, B).a;
-    float pT = imageLoad(inputGrid, T).a;
-
-    // Calculate pressure gradient: grad(P) = 0.5 * (pR - pL, pT - pB)
-    vec2 pressureGradient = 0.5 * vec2(pR - pL, pT - pB);
 
     // Sample current cell data
     vec4 currentData = imageLoad(inputGrid, pixelCoordinate);
     vec2 vel = currentData.rg;
+
+    // Calculate pressure gradient
+    vec2 pressureGradient = vec2(currentData.a - pL, currentData.a - pB);
+
 
     // Project velocity field: V_new = V_old - grad(P)
     vel -= pressureGradient;
@@ -46,14 +44,14 @@ void main() {
     if (pixelCoordinate.x == 0 || pixelCoordinate.x == texSize.x - 1 || pixelCoordinate.y == 0 || pixelCoordinate.y == texSize.y - 1) vel = vec2(0.0, 0.0);
 
     float speed = length(vel);
-    float maxSpeed = 1.0 / dt;
+    float maxSpeed = 1/dt; // Maximum speed based on the time step
     float softSpeed;
 
-    if (speed > maxSpeed) {
+   if (speed > maxSpeed) {
         softSpeed = maxSpeed * tanh(speed/maxSpeed);
         vel = (vel / speed) * softSpeed;
-    }
+    } 
 
     // Write projected velocity back to RG, preserving divergence (B) and pressure (A)
     imageStore(outputGrid, pixelCoordinate, vec4(vel, currentData.b, currentData.a));
-}
+}//MAC boundry issues with the left and bottom face somewhere, keep in mind.

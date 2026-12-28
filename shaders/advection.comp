@@ -10,55 +10,143 @@ uniform float dt;
 void main() {
     ivec2 pixelCoordinate = ivec2(gl_GlobalInvocationID.xy);
     vec2 texSize = vec2(imageSize(inputGrid));
+    ivec2 maxCoord = ivec2(texSize) - ivec2(1);
+
     //Check coordinate bounds
     if (pixelCoordinate.x >= texSize.x || pixelCoordinate.y >= texSize.y) {
         return;
     }
     //Texel center alignment
-    vec2 pos = vec2(pixelCoordinate) + vec2(0.5);
+   // vec2 pos = vec2(pixelCoordinate) + vec2(0.5);
+   //lord help me, I will hopefully write this code correctly
+   vec2 posU = vec2(float(pixelCoordinate.x), float(pixelCoordinate.y) + 0.5);
+   vec2 posV = vec2(float(pixelCoordinate.x) + 0.5, float(pixelCoordinate.y));
 
     //---RK2 first step, half position and velocity---
-    vec2 velocity1 = imageLoad(inputGrid, pixelCoordinate).rg;
-    vec2 halfPos = pos - 0.5 * dt * velocity1;
+    //First effort to write more comments in the code so I dont forget everything again. The goal here is to preserve pressure across frames, so that the pressure field doesn't get lost in the advection step. The way we do that is by storing the .a value of the input grid to be passed through to the output grid, so that it can be used in the next step of the simulation.
+    //We do that by first reading the entire input grid, storing that .a value to be passed through the final imagestore, and then swizzling to get back to just the .rg vector.
+    //This is hopefully just step one towards fixing the boundary issues.
+    vec4 inputGridVec = imageLoad(inputGrid, pixelCoordinate).rgba;
+    //Hoping and praying that I did these coordinates correctly, finds the average velocity of the neighboring cells to use for the RK2 half step.
+    ivec2 b00 = pixelCoordinate;
+    ivec2 b10 = clamp(pixelCoordinate + ivec2(1, 0), ivec2(0), maxCoord);
+    ivec2 b01 = clamp(pixelCoordinate + ivec2(0, -1), ivec2(0), maxCoord);
+    ivec2 b11 = clamp(pixelCoordinate + ivec2(1, -1), ivec2(0), maxCoord);
+
+    float avgNearbyVelU = 0.25 * (
+        imageLoad(inputGrid, b00).r +
+        imageLoad(inputGrid, b10).r +
+        imageLoad(inputGrid, b01).r +
+        imageLoad(inputGrid, b11).r
+    );
+    
+    ivec2 c00 = pixelCoordinate;
+    ivec2 c10 = clamp(pixelCoordinate + ivec2(-1, 0), ivec2(0), maxCoord);
+    ivec2 c01 = clamp(pixelCoordinate + ivec2(0, 1), ivec2(0), maxCoord);
+    ivec2 c11 = clamp(pixelCoordinate + ivec2(-1, 1), ivec2(0), maxCoord);
+
+    float avgNearbyVelV = 0.25 * (
+        imageLoad(inputGrid, c00).g +
+        imageLoad(inputGrid, c10).g +
+        imageLoad(inputGrid, c01).g +
+        imageLoad(inputGrid, c11).g
+    );
+
+
+    vec2 velocityU1 = vec2(inputGridVec.r, avgNearbyVelV);
+    vec2 velocityV1 = vec2(avgNearbyVelU, inputGridVec.g);
+    
+
+    //Backtrace to half position using the velocity field
+    vec2 halfPosU = posU - 0.5 * dt * velocityU1;
+    vec2 halfPosV = posV - 0.5 * dt * velocityV1;
     
     //Bilinear interpolation components
-    vec2 uvHalf = clamp(halfPos, vec2(0.5), texSize - vec2(0.5));
-    vec2 iHalf = floor(uvHalf - 0.5);
-    vec2 fHalf = fract(uvHalf - 0.5);
+    vec2 uvHalfU = vec2(halfPosU.x, halfPosU.y - 0.5);
+    vec2 iHalfU = floor(uvHalfU - 0.5);
+    vec2 fHalfU = fract(uvHalfU - 0.5);
+
+    vec2 uvHalfV = vec2(halfPosV.x - 0.5, halfPosV.y);
+    vec2 iHalfV = floor(uvHalfV - 0.5);
+    vec2 fHalfV = fract(uvHalfV - 0.5);
 
     //Clamp to prevent errors and out of bounds issues
-    ivec2 h00 = clamp(ivec2(iHalf), ivec2(0), ivec2(texSize) - ivec2(1));
+    ivec2 h00 = clamp(ivec2(iHalfU), ivec2(0), ivec2(texSize) - ivec2(1));
     ivec2 h10 = clamp(h00 + ivec2(1, 0), ivec2(0), ivec2(texSize) - ivec2(1));
     ivec2 h01 = clamp(h00 + ivec2(0, 1), ivec2(0), ivec2(texSize) - ivec2(1));
     ivec2 h11 = clamp(h00 + ivec2(1, 1), ivec2(0), ivec2(texSize) - ivec2(1));
 
+    ivec2 i00 = clamp(ivec2(iHalfV), ivec2(0), ivec2(texSize) - ivec2(1));
+    ivec2 i10 = clamp(i00 + ivec2(1, 0), ivec2(0), ivec2(texSize) - ivec2(1));
+    ivec2 i01 = clamp(i00 + ivec2(0, 1), ivec2(0), ivec2(texSize) - ivec2(1));
+    ivec2 i11 = clamp(i00 + ivec2(1, 1), ivec2(0), ivec2(texSize) - ivec2(1));
+
     //Bilinear interpolation again (GLSL mix function)
-    vec2 velocity2 = mix(
-     mix(imageLoad(inputGrid, h00).rg, imageLoad(inputGrid, h10).rg, fHalf.x),
-     mix(imageLoad(inputGrid, h01).rg, imageLoad(inputGrid, h11).rg, fHalf.x),
-     fHalf.y
+    //I have literally no idea how this works.
+    //I dont think this is correct, I am supposed to use an average? I will check it after
+    float velocity2U = mix(
+     mix(imageLoad(inputGrid, h00).r, imageLoad(inputGrid, h10).r, fHalfU.x),
+     mix(imageLoad(inputGrid, h01).r, imageLoad(inputGrid, h11).r, fHalfU.x),
+     fHalfU.y
+    );
+
+    float velocity2V = mix(
+     mix(imageLoad(inputGrid, i00).g, imageLoad(inputGrid, i10).g, fHalfV.x),
+     mix(imageLoad(inputGrid, i01).g, imageLoad(inputGrid, i11).g, fHalfV.x),
+     fHalfV.y
     );
 
     //---RK2 second step, full backtrace---
-    vec2 oldPos = pos - dt * velocity2;
+    ivec2 midCellU = clamp(ivec2(floor(halfPosU)), ivec2(0), maxCoord);
+    float midVelVatU = 0.25 * (
+        imageLoad(inputGrid, midCellU).g +
+        imageLoad(inputGrid, clamp(midCellU + ivec2(-1, 0), ivec2(0), maxCoord)).g +
+        imageLoad(inputGrid, clamp(midCellU + ivec2(0, 1), ivec2(0), maxCoord)).g +
+        imageLoad(inputGrid, clamp(midCellU + ivec2(-1, 1), ivec2(0), maxCoord)).g
+    );
+
+    ivec2 midCellV = clamp(ivec2(floor(halfPosV)), ivec2(0), maxCoord);
+    float midVelUatV = 0.25 * (
+        imageLoad(inputGrid, midCellV).r +
+        imageLoad(inputGrid, clamp(midCellV + ivec2(1, 0), ivec2(0), maxCoord)).r +
+        imageLoad(inputGrid, clamp(midCellV + ivec2(0, -1), ivec2(0), maxCoord)).r +
+        imageLoad(inputGrid, clamp(midCellV + ivec2(1, -1), ivec2(0), maxCoord)).r
+    );
+
+    vec2 oldPosU = posU - dt * vec2(velocity2U, midVelVatU);  
+    vec2 oldPosV = posV - dt * vec2(midVelUatV, velocity2V);
 
     //Bilinear interpolation components
-    vec2 uvOld = clamp(oldPos, vec2(0.5), texSize - vec2(0.5));
-    vec2 iOld = floor(uvOld - 0.5);
-    vec2 fOld = fract(uvOld - 0.5);
+    vec2 uvOldU = vec2(oldPosU.x, oldPosU.y - 0.5);
+    vec2 iOldU = floor(uvOldU - 0.5);
+    vec2 fOldU = fract(uvOldU - 0.5);
+
+    vec2 uvOldV = vec2(oldPosV.x - 0.5, oldPosV.y);
+    vec2 iOldV = floor(uvOldV - 0.5);
+    vec2 fOldV = fract(uvOldV - 0.5);
 
     //clamping
-    ivec2 o00 = clamp(ivec2(iOld), ivec2(0), ivec2(texSize) - ivec2(1));
+    ivec2 o00 = clamp(ivec2(iOldU), ivec2(0), ivec2(texSize) - ivec2(1));
     ivec2 o10 = clamp(o00 + ivec2(1, 0), ivec2(0), ivec2(texSize) - ivec2(1));
     ivec2 o01 = clamp(o00 + ivec2(0, 1), ivec2(0), ivec2(texSize) - ivec2(1));
     ivec2 o11 = clamp(o00 + ivec2(1, 1), ivec2(0), ivec2(texSize) - ivec2(1));
 
+    ivec2 p00 = clamp(ivec2(iOldV), ivec2(0), ivec2(texSize) - ivec2(1));
+    ivec2 p10 = clamp(p00 + ivec2(1, 0), ivec2(0), ivec2(texSize) - ivec2(1));
+    ivec2 p01 = clamp(p00 + ivec2(0, 1), ivec2(0), ivec2(texSize) - ivec2(1));
+    ivec2 p11 = clamp(p00 + ivec2(1, 1), ivec2(0), ivec2(texSize) - ivec2(1));
+
     //mixing!
-    vec2 advectedVel = mix(
-        mix(imageLoad(inputGrid, o00).rg, imageLoad(inputGrid, o10).rg, fOld.x),
-        mix(imageLoad(inputGrid, o01).rg, imageLoad(inputGrid, o11).rg, fOld.x),
-        fOld.y
+    float advectedVelU = mix(
+        mix(imageLoad(inputGrid, o00).r, imageLoad(inputGrid, o10).r, fOldU.x),
+        mix(imageLoad(inputGrid, o01).r, imageLoad(inputGrid, o11).r, fOldU.x),
+        fOldU.y
     ); 
+    float advectedVelV = mix(
+        mix(imageLoad(inputGrid, p00).g, imageLoad(inputGrid, p10).g, fOldV.x),
+        mix(imageLoad(inputGrid, p01).g, imageLoad(inputGrid, p11).g, fOldV.x),
+        fOldV.y
+    );
     //Store advected velocity in .rg
-    imageStore(outputGrid, pixelCoordinate, vec4(advectedVel, 0.0, 0.0));
+    imageStore(outputGrid, pixelCoordinate, vec4(advectedVelU, advectedVelV, 0.0, inputGridVec.a));
 }

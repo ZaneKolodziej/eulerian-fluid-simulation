@@ -7,7 +7,7 @@ struct UIParams {
     float radius = 0.00075f;
     float viscosity = 0.0f;
     int displayMode = 0;
-    bool debugMode = false;
+    bool debugMode = true;
     int screenWidth = 1280;
     int simRenderWidth = 720;
     int simRenderHeight = 720;

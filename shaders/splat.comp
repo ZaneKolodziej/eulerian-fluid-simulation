@@ -36,10 +36,12 @@ void main() {
     vec4 finalColor = currentData + addedVal;
 
     //Ensure the opacity sits at 1.0 so it's still visible
-    finalColor.a = 1.0;
+    //finalColor.a = 1.0;
     
     //Clamp to prevent blowouts
     if (splatMode == 0) {
+    //Ensure the opacity sits at 1.0 so it's still visible
+    finalColor.a = 1.0;       
     finalColor = clamp(vec4(finalColor), 0.0, 1.0); }
 
 

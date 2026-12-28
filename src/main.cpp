@@ -124,8 +124,8 @@ int main() {
 
     std::vector<float> initBuffer(simWidth * simHeight * 4, 0.0f);
         for (size_t i = 0; i < initBuffer.size(); i += 4) {
-        initBuffer[i + 0] = 0.2f; // Velocity X (.r)
-        initBuffer[i + 1] = 0.2f; // Velocity Y (.g)
+        initBuffer[i + 0] = 0.0f; // Velocity X (.r)
+        initBuffer[i + 1] = 0.0f; // Velocity Y (.g)
         initBuffer[i + 2] = 0.0f; // Divergence (.b)
         initBuffer[i + 3] = 0.0f; // Pressure (.a)
     }
