@@ -63,12 +63,12 @@ void main() {
     
     //Bilinear interpolation components
     vec2 uvHalfU = vec2(halfPosU.x, halfPosU.y - 0.5);
-    vec2 iHalfU = floor(uvHalfU - 0.5);
-    vec2 fHalfU = fract(uvHalfU - 0.5);
+    vec2 iHalfU = floor(uvHalfU);
+    vec2 fHalfU = fract(uvHalfU);
 
     vec2 uvHalfV = vec2(halfPosV.x - 0.5, halfPosV.y);
-    vec2 iHalfV = floor(uvHalfV - 0.5);
-    vec2 fHalfV = fract(uvHalfV - 0.5);
+    vec2 iHalfV = floor(uvHalfV);
+    vec2 fHalfV = fract(uvHalfV);
 
     //Clamp to prevent errors and out of bounds issues
     ivec2 h00 = clamp(ivec2(iHalfU), ivec2(0), ivec2(texSize) - ivec2(1));
@@ -118,12 +118,12 @@ void main() {
 
     //Bilinear interpolation components
     vec2 uvOldU = vec2(oldPosU.x, oldPosU.y - 0.5);
-    vec2 iOldU = floor(uvOldU - 0.5);
-    vec2 fOldU = fract(uvOldU - 0.5);
+    vec2 iOldU = floor(uvOldU);
+    vec2 fOldU = fract(uvOldU);
 
     vec2 uvOldV = vec2(oldPosV.x - 0.5, oldPosV.y);
-    vec2 iOldV = floor(uvOldV - 0.5);
-    vec2 fOldV = fract(uvOldV - 0.5);
+    vec2 iOldV = floor(uvOldV);
+    vec2 fOldV = fract(uvOldV);
 
     //clamping
     ivec2 o00 = clamp(ivec2(iOldU), ivec2(0), ivec2(texSize) - ivec2(1));
